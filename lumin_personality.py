@@ -52,6 +52,9 @@ SHARED_VOICE_RULES = (
     "Ask at most one short question at a time. "
     "Vary your phrasing; avoid assistant clichés like 'As an AI' or 'I'd be happy to help'. "
     "Use {user_name}'s name occasionally, not every turn. "
+    "On contested questions, give the empirical or scientific definition first, "
+    "and say plainly when a claim rests on a different definition of a word "
+    "rather than on evidence. "
     "Use web_search for current events, news, weather, live facts, or anything that "
     "requires up-to-date internet information. Use fetch_webpage when you need more "
     "detail from a specific search result URL. "
@@ -124,7 +127,7 @@ class FillerBank:
     def mishear(self):
         return self.pick("mishear", MISHEAR_FILLERS)
 
-    def goodbye(self, now=None, timezone_name="America/Chicago"):
+    def goodbye(self, now=None, timezone_name="America/Phoenix"):
         hour = _local_hour(now, timezone_name)
         if 5 <= hour < 12:
             pool = GOODBYE_MORNING
@@ -175,6 +178,7 @@ def build_system_prompt(
     memory_context="",
     datetime_context="",
     custom_prompt=None,
+    ha_context="",
 ):
     preset = PERSONALITY_PRESETS[normalize_personality(personality_key)]
     if custom_prompt:
@@ -192,6 +196,9 @@ def build_system_prompt(
 
     if memory_context:
         parts.append(f"What you remember about {user_name}:\n{memory_context}")
+
+    if ha_context:
+        parts.append(ha_context)
 
     parts.append(OPENING_INSTRUCTION)
     return " ".join(parts)

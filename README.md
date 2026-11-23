@@ -12,6 +12,8 @@ Lumin uses **Groq** for speech-to-text and chat, **Edge TTS** for voice output, 
 - **Web search** — `web_search` and `fetch_webpage` tools for current events, weather, news, and facts
 - **Personality presets** — witty co-pilot (default), casual friend, or calm butler
 - **Session memory** — remembers your name, preferences, and recent topics across runs
+- **Home Assistant** — control lights and check device states by voice (optional, see below)
+- **Wake word** — optional "hey lumin" transcript-based wake word, off by default
 - **Desktop app** — dark Tkinter launcher and one-click Windows `.exe` build
 
 ## Quick start
@@ -70,9 +72,34 @@ All settings live in `.env`. See `.env.example` for the full list.
 | `LLM_MODEL` | `llama-3.3-70b-versatile` | Groq chat model |
 | `STT_MODEL` | `whisper-large-v3-turbo` | Groq transcription model |
 | `TTS_VOICE` | *(personality default)* | Edge TTS voice name |
-| `TIMEZONE` | `America/Chicago` | Used for greetings and context |
+| `TIMEZONE` | `America/Phoenix` | Used for greetings and context |
+| `WAKE_WORD_ENABLED` | `false` | Only answer when a wake word is heard |
+| `WAKE_WORDS` | `hey lumin,lumin` | Comma-separated wake-word phrases |
+| `HA_ENABLED` | `false` | Enable Home Assistant tools |
+| `HA_URL` | `http://homeassistant.local:8123` | Home Assistant base URL |
+| `HA_TOKEN` | *(empty)* | Home Assistant long-lived access token |
 
-Say things like **"call me Steph"** or **"remember that I like short answers"** — Lumin picks those up over time.
+Say things like **"call me Steph"** or **"remember that I like short answers"** — Lumin picks those up over time. Say **"forget that I like short answers"** to have it drop a note or preference it remembered.
+
+### Wake word
+
+With `WAKE_WORD_ENABLED=true`, Lumin stays silent until it hears one of the `WAKE_WORDS` phrases in what you say (for example, "hey lumin, what's the weather"). The wake word is stripped before the request is processed, and Lumin stays engaged until you say goodbye or go quiet for a while. It is transcript-based — no separate wake-word engine — and it is off by default.
+
+## Home Assistant
+
+Lumin can talk to Home Assistant over its REST API: turn lights on, off, or toggle them, check any device's state, and list the lights. Say things like "turn on the living room lamp" or "are the kitchen lights on?" — Lumin matches the friendly name you use to the right entity.
+
+Set these in `.env`:
+
+| Variable | What it is |
+|----------|------------|
+| `HA_ENABLED` | `true` to turn the tools on |
+| `HA_URL` | Your Home Assistant address, e.g. `http://homeassistant.local:8123` (if that name does not resolve, use the machine's IP, e.g. `http://192.168.1.100:8123`) |
+| `HA_TOKEN` | A long-lived access token (see below) |
+
+**Create the token:** in Home Assistant, click your profile picture (bottom left) → **Long-Lived Access Tokens** → **Create Token**. Give it a name like `Lumin`, copy the token, and paste it into `.env` as `HA_TOKEN`. **Never commit `.env`** — it is gitignored for exactly this reason. If the token is ever shared or leaked, delete it in Home Assistant and create a new one.
+
+**Where it runs:** Lumin on the Windows PC talks to Home Assistant over the network, so Home Assistant can run on another machine — for example a Raspberry Pi — and no microphone or speaker is needed on that end. That PC-to-Pi route is the primary way to use it.
 
 ## Project layout
 
@@ -83,6 +110,7 @@ lumin_config.py       Environment config
 lumin_personality.py  Personality presets and fillers
 lumin_memory.py       Cross-session user profile
 lumin_web.py          DuckDuckGo search tools
+lumin_ha.py           Home Assistant REST API tools
 lumin_tools.py        Tool router
 lumin_theme.py        UI color palette
 build_exe.ps1         PyInstaller build + desktop shortcut
@@ -90,10 +118,12 @@ build_exe.ps1         PyInstaller build + desktop shortcut
 
 ## Requirements
 
-- Windows (uses `winsound` for the listen chime)
+- Windows for the `.exe` build and the listen chime (uses `winsound`)
 - Microphone
 - Groq API key
 - Internet for STT, LLM, TTS, and web search
+
+**Linux:** Lumin runs from source on Linux (including a Raspberry Pi) — the `winsound` import is guarded, so the missing chime is simply skipped. The `.exe` build is Windows-only. Voice on a Pi uses hardware you already own: plug in a USB microphone and pick it with `MIC_INDEX` (find its index with `python lumin.py --list-mics`), and pair your Bluetooth speaker to the Pi (`bluetoothctl`) and set it as the default audio sink — no new hardware to buy. The Home Assistant integration does not need Pi audio — run Lumin on the Windows PC and let it talk to Home Assistant on the Pi over the network.
 
 ## License
 

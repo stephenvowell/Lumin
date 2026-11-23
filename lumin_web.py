@@ -1,5 +1,8 @@
+import ipaddress
 import json
 import re
+import socket
+from urllib.parse import urlparse
 
 import httpx
 from ddgs import DDGS
@@ -59,6 +62,35 @@ def _strip_html(html):
     return html.strip()
 
 
+def _is_blocked_host(hostname):
+    """True when a hostname resolves to a non-public address.
+
+    The model chooses fetch URLs, so refuse anything that is not on the
+    public internet: loopback, private (RFC 1918), link-local, reserved,
+    multicast, or unspecified addresses. Unresolvable names are refused
+    too — fail closed rather than guess.
+    """
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+    except (socket.gaierror, UnicodeError):
+        return True
+    for info in infos:
+        try:
+            addr = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return True
+        if (
+            addr.is_loopback
+            or addr.is_private
+            or addr.is_link_local
+            or addr.is_reserved
+            or addr.is_multicast
+            or addr.is_unspecified
+        ):
+            return True
+    return False
+
+
 class LuminWeb:
     def __init__(self):
         self.enabled = LuminConfig.WEB_SEARCH_ENABLED
@@ -104,6 +136,15 @@ class LuminWeb:
         url = (url or "").strip()
         if not url.startswith(("http://", "https://")):
             return "Invalid URL. It must start with http:// or https://"
+
+        hostname = urlparse(url).hostname
+        if not hostname:
+            return "Invalid URL."
+        if _is_blocked_host(hostname):
+            return (
+                f"Blocked: {hostname} is a local or private address. "
+                "Only public web pages can be fetched."
+            )
 
         try:
             response = httpx.get(

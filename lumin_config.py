@@ -44,8 +44,32 @@ class LuminConfig:
     AMBIENT_NOISE_DURATION = _float("AMBIENT_NOISE_DURATION", 0.5)
     LISTEN_CHIME = os.environ.get("LISTEN_CHIME", "true").lower() in ("1", "true", "yes")
 
-    TIMEZONE = os.environ.get("TIMEZONE", "America/Chicago")
+    TIMEZONE = os.environ.get("TIMEZONE", "America/Phoenix")
     LOG_DIR = os.environ.get("LOG_DIR", "logs")
+
+    # Written by the launcher's Stop button so the voice loop can exit
+    # gracefully (saving memory) instead of being killed mid-session.
+    # A filename relative to the app dir; ".lumin_stop" by default.
+    STOP_FILE = os.environ.get("STOP_FILE", ".lumin_stop")
+
+    # Transcript-based wake word (off by default). When enabled, Lumin
+    # only answers input that contains one of these phrases.
+    WAKE_WORD_ENABLED = os.environ.get("WAKE_WORD_ENABLED", "false").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    WAKE_WORDS = os.environ.get("WAKE_WORDS", "hey lumin,lumin")
+
+    # Home Assistant (REST API; off by default). HA_TOKEN is a long-lived
+    # access token created in HA and pasted into .env — never commit it.
+    HA_ENABLED = os.environ.get("HA_ENABLED", "false").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    HA_URL = os.environ.get("HA_URL", "http://homeassistant.local:8123")
+    HA_TOKEN = os.environ.get("HA_TOKEN", "")
 
     WEB_SEARCH_ENABLED = os.environ.get("WEB_SEARCH_ENABLED", "true").lower() in (
         "1",

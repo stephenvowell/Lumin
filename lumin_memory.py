@@ -73,9 +73,61 @@ class UserMemory:
         if not user_text:
             return
 
+        if self._extract_forget(user_text):
+            return
+
         self._extract_name(user_text)
         self._extract_remember_note(user_text)
         self._extract_preferences(user_text)
+
+    def _extract_forget(self, text):
+        """Handle 'forget that ...' / 'forget <text>' requests.
+
+        Removes a matching note or preference and returns True when
+        something was forgotten, so the caller can skip normal extraction.
+        A note/preference matches when it shares a word of 4+ letters
+        with the request (e.g. 'forget that I like short answers'
+        removes the 'Prefers short answers' preference).
+        """
+        match = re.search(
+            r"\bforget(?:\s+that)?\s+(.+?)(?:[.!?]|$)",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            return False
+
+        target = match.group(1).strip()
+        if not target:
+            return False
+
+        if "my name" in target.lower() or target.lower().strip() == "name":
+            self.data["name"] = ""
+            self.save()
+            return True
+
+        words = {
+            word
+            for word in re.findall(r"[a-z]+", target.lower())
+            if len(word) >= 4
+        }
+        if not words:
+            return False
+
+        removed = False
+        for field in ("notes", "preferences"):
+            items = self._clean_list(self.data.get(field))
+            kept = [
+                item
+                for item in items
+                if not (words & set(re.findall(r"[a-z]+", item.lower())))
+            ]
+            if len(kept) != len(items):
+                removed = True
+                self.data[field] = kept
+        if removed:
+            self.save()
+        return removed
 
     def finalize_session(self, chat_history):
         self.data["last_seen"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -106,8 +158,12 @@ class UserMemory:
         self.data[field] = items[-limit:]
 
     def _extract_name(self, text):
+        # Only explicit name statements. "I am ..." / "I'm ..." must never
+        # set the name: "I am tired" used to rename the user to "Tired",
+        # and "I'm going to bed" to "Going To".
         patterns = [
-            r"\b(?:call me|my name is|i am|i'm)\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)\b",
+            r"\bcall me\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)\b",
+            r"\bmy name is\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)\b",
             r"\bname(?:'s| is)\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)\b",
         ]
         for pattern in patterns:

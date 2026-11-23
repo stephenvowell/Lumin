@@ -21,6 +21,25 @@ def app_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def stop_file_path() -> Path:
+    """The flag file the Stop button writes; the worker polls for it."""
+    return app_dir() / ".lumin_stop"
+
+
+def request_stop() -> None:
+    try:
+        stop_file_path().write_text("stop", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def clear_stop_request() -> None:
+    try:
+        stop_file_path().unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 os.chdir(app_dir())
 
 from lumin_config import LuminConfig
@@ -247,6 +266,9 @@ class LuminLauncher(tk.Tk):
             self._log("Cannot start — GROQ_API_KEY is missing in .env\n", "err")
             return
 
+        # Clear any stop flag left by an earlier run.
+        clear_stop_request()
+
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
         env["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -285,12 +307,19 @@ class LuminLauncher(tk.Tk):
     def _stop(self) -> None:
         if self.proc is None:
             return
-        self._log("\n--- stopping ---\n", "sys")
-        self.proc.terminate()
+        self._log("\n--- stopping (saving memory first) ---\n", "sys")
+        # Ask the worker to exit gracefully so it saves the session
+        # memory; only force-stop if it does not exit within 10 seconds.
+        request_stop()
         try:
-            self.proc.wait(timeout=5)
+            self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            self.proc.kill()
+            self._log("Still running — stopping now.\n", "sys")
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
         self.proc = None
         self._set_running(False)
 

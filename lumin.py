@@ -7,7 +7,11 @@ import re
 import sys
 import tempfile
 import time
-import winsound
+
+try:
+    import winsound  # Windows-only; Lumin also runs from source on Linux
+except ImportError:
+    winsound = None
 from datetime import datetime
 
 import edge_tts
@@ -32,6 +36,14 @@ if not LuminConfig.GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY environment variable is not set")
 
 client = Groq(api_key=LuminConfig.GROQ_API_KEY)
+
+# App dir (frozen-aware, same rule as the launcher) and the stop file the
+# launcher writes when its Stop button is pressed.
+if getattr(sys, "frozen", False):
+    APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+STOP_FILE = os.path.join(APP_DIR, LuminConfig.STOP_FILE)
 
 PERSONALITY_KEY = normalize_personality(LuminConfig.PERSONALITY)
 FILLERS = FillerBank()
@@ -66,12 +78,21 @@ def build_chat_context(memory):
     memory_context = memory.context_block() if memory else ""
     custom_prompt = LuminConfig.CUSTOM_SYSTEM_PROMPT or None
 
+    ha_context = ""
+    if LuminConfig.HA_ENABLED and LuminConfig.HA_URL and LuminConfig.HA_TOKEN:
+        ha_context = (
+            "You can control this home through Home Assistant: use ha_light_control "
+            "to turn lights on, off, or toggle them (by entity ID or friendly name), "
+            "ha_get_state to check any device, and ha_list_lights to list the lights."
+        )
+
     system_prompt = build_system_prompt(
         PERSONALITY_KEY,
         user_name,
         memory_context=memory_context,
         datetime_context=datetime_context,
         custom_prompt=custom_prompt,
+        ha_context=ha_context,
     )
     return system_prompt, user_name
 
@@ -84,6 +105,23 @@ QUIT_MISHEARINGS = {"quite"}
 
 def normalize_command(text):
     return re.sub(r"[^\w\s]", "", text.lower()).strip()
+
+
+def wake_word_hit(text, wake_words):
+    """Return the wake-word phrase found in text, or None."""
+    lowered = text.lower()
+    for word in wake_words:
+        if re.search(r"\b" + re.escape(word) + r"\b", lowered):
+            return word
+    return None
+
+
+def strip_wake_word(text, wake_words):
+    """Remove wake-word phrases from transcribed text (word-boundary aware)."""
+    for word in sorted(wake_words, key=len, reverse=True):
+        pattern = re.compile(r"\b" + re.escape(word) + r"\b", re.IGNORECASE)
+        text = pattern.sub("", text, count=1)
+    return re.sub(r"\s+", " ", text).strip(" ,")
 
 
 def wants_to_quit(text):
@@ -219,7 +257,7 @@ class SpeechSession:
         self._calibrated = True
 
     def listen_chime(self):
-        if not LuminConfig.LISTEN_CHIME:
+        if not LuminConfig.LISTEN_CHIME or winsound is None:
             return
         try:
             winsound.Beep(880, 100)
@@ -498,6 +536,16 @@ def main():
     speech_session.calibrate()
     log_path = create_session_log_path()
 
+    # Clear any stop flag left by an earlier run.
+    try:
+        os.remove(STOP_FILE)
+    except OSError:
+        pass
+
+    wake_enabled = LuminConfig.WAKE_WORD_ENABLED
+    wake_words = [w.strip().lower() for w in LuminConfig.WAKE_WORDS.split(",") if w.strip()]
+    engaged = not wake_enabled  # with the wake word off, always engaged
+
     chat_history = [
         {"role": "system", "content": system_prompt},
         {
@@ -514,10 +562,24 @@ def main():
         print(f"Session log: {log_path}")
 
         while True:
+            if os.path.isfile(STOP_FILE):
+                print("Stop requested — saving memory and exiting.")
+                break
             user_input = capture_speech(speech_session)
             if not user_input:
+                if wake_enabled:
+                    # Silent timeout: drop back to listening for the wake word.
+                    engaged = False
+                    continue
                 speak(FILLERS.mishear())
                 continue
+            if wake_enabled and not engaged:
+                if not wake_word_hit(user_input, wake_words):
+                    continue  # not for us; stay silent and keep listening
+                engaged = True
+                user_input = strip_wake_word(user_input, wake_words)
+                if not user_input.strip():
+                    continue  # just the wake word; wait for the request
             if wants_to_quit(user_input):
                 speak(FILLERS.goodbye(timezone_name=LuminConfig.TIMEZONE))
                 break
@@ -535,6 +597,10 @@ def main():
         print("\nInterrupted.")
         speak(FILLERS.goodbye(timezone_name=LuminConfig.TIMEZONE))
     finally:
+        try:
+            os.remove(STOP_FILE)
+        except OSError:
+            pass
         if memory:
             memory.finalize_session(chat_history)
         tool_router.close()

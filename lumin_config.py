@@ -85,3 +85,12 @@ class LuminConfig:
     )
 
     CUSTOM_SYSTEM_PROMPT = os.environ.get("LUMIN_SYSTEM_PROMPT", "")
+
+    # Phone server mode (lumin_server.py). Listens for the phone page:
+    # hold-to-talk audio in, spoken answer back. No new dependencies.
+    # The phone microphone needs HTTPS — point these at Tailscale certs
+    # (tailscale cert <machine>.<tailnet>.ts.net) or pass --tls-cert/--tls-key.
+    SERVER_PORT = _int("LUMIN_SERVER_PORT", 8100)
+    SERVER_TOKEN = os.environ.get("LUMIN_SERVER_TOKEN", "")
+    SERVER_TLS_CERT = os.environ.get("LUMIN_SERVER_TLS_CERT", "")
+    SERVER_TLS_KEY = os.environ.get("LUMIN_SERVER_TLS_KEY", "")

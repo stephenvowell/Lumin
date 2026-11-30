@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F3D3A">
+<title>Lumin</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon.svg">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #0F3D3A; color: #FEF0C7;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  main { width: 100%; max-width: 480px; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 16px; }
+  header { text-align: center; }
+  h1 { margin: 8px 0 0; font-size: 28px; letter-spacing: 0.04em; }
+  #serverInfo { font-size: 13px; color: #FBBF24; margin-top: 4px; min-height: 18px; }
+  #status { text-align: center; font-size: 15px; min-height: 22px; color: #FEF0C7; }
+  #talk {
+    width: 120px; height: 120px; border-radius: 50%; border: none;
+    margin: 8px auto; background: #FB923C; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    touch-action: none; -webkit-user-select: none; user-select: none;
+  }
+  #talk svg { width: 52px; height: 52px; }
+  #talk.listening { background: #FBBF24; transform: scale(1.06); }
+  #talk:disabled { opacity: 0.5; cursor: default; }
+  #hint { text-align: center; font-size: 13px; color: rgba(254,240,199,0.7); }
+  #conversation { display: flex; flex-direction: column; gap: 10px; }
+  .turn { padding: 10px 12px; border-radius: 12px; font-size: 15px; line-height: 1.45; }
+  .turn.you { background: rgba(254,240,199,0.12); align-self: flex-end; max-width: 90%; }
+  .turn.lumin { background: rgba(251,146,60,0.16); align-self: flex-start; max-width: 95%; }
+  .turn .who { font-size: 12px; color: #FBBF24; display: block; margin-bottom: 2px; }
+  form { display: flex; gap: 8px; }
+  input[type="text"], input[type="password"] {
+    flex: 1; padding: 12px; border-radius: 12px; border: 1px solid rgba(254,240,199,0.35);
+    background: rgba(0,0,0,0.2); color: #FEF0C7; font-size: 15px; min-width: 0;
+  }
+  input::placeholder { color: rgba(254,240,199,0.5); }
+  form button {
+    padding: 0 18px; border-radius: 12px; border: none; background: #FB923C;
+    color: #20150A; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  details { font-size: 13px; color: rgba(254,240,199,0.75); }
+  details summary { cursor: pointer; }
+  details .row { display: flex; gap: 8px; margin-top: 8px; }
+  details button {
+    padding: 8px 14px; border-radius: 10px; border: none; background: #FBBF24;
+    color: #20150A; font-weight: 600; cursor: pointer;
+  }
+  footer { text-align: center; font-size: 12px; color: rgba(254,240,199,0.55); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Lumin</h1>
+    <div id="serverInfo">&nbsp;</div>
+  </header>
+
+  <div id="status">Hold the button and talk</div>
+
+  <button id="talk" aria-label="Hold to talk">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <rect x="42" y="18" width="16" height="36" rx="8" fill="#20150A"/>
+      <path d="M30 48a20 20 0 0 0 40 0" fill="none" stroke="#20150A" stroke-width="6" stroke-linecap="round"/>
+      <line x1="50" y1="68" x2="50" y2="82" stroke="#20150A" stroke-width="6" stroke-linecap="round"/>
+      <line x1="38" y1="82" x2="62" y2="82" stroke="#20150A" stroke-width="6" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <div id="hint">Press and hold — let go when you're done. Add this page to your home screen and it works like an app.</div>
+
+  <div id="conversation"></div>
+
+  <form id="textForm">
+    <input id="textInput" type="text" placeholder="Or type here…" autocomplete="off">
+    <button type="submit">Send</button>
+  </form>
+
+  <details>
+    <summary>Settings</summary>
+    <div class="row">
+      <input id="token" type="password" placeholder="Server token (only if the server has one)">
+      <button id="saveToken" type="button">Save</button>
+    </div>
+  </details>
+
+  <footer>Your voice goes to your own server, and the answer comes back as voice. Nothing else is listening.</footer>
+</main>
+
+<script>
+(function () {
+  var statusEl = document.getElementById('status');
+  var serverInfoEl = document.getElementById('serverInfo');
+  var talkBtn = document.getElementById('talk');
+  var convEl = document.getElementById('conversation');
+  var textForm = document.getElementById('textForm');
+  var textInput = document.getElementById('textInput');
+  var tokenInput = document.getElementById('token');
+  var audioEl = null;
+
+  tokenInput.value = localStorage.getItem('lumin-token') || '';
+  document.getElementById('saveToken').addEventListener('click', function () {
+    localStorage.setItem('lumin-token', tokenInput.value.trim());
+    setStatus('Token saved on this phone.');
+  });
+
+  function setStatus(text) { statusEl.textContent = text; }
+
+  function headersFor(contentType) {
+    var headers = {};
+    if (contentType) headers['Content-Type'] = contentType;
+    var token = localStorage.getItem('lumin-token') || '';
+    if (token) headers['X-Lumin-Token'] = token;
+    return headers;
+  }
+
+  function addTurn(who, text) {
+    var div = document.createElement('div');
+    div.className = 'turn ' + (who === 'You' ? 'you' : 'lumin');
+    var label = document.createElement('span');
+    label.className = 'who';
+    label.textContent = who;
+    div.appendChild(label);
+    div.appendChild(document.createTextNode(text));
+    convEl.appendChild(div);
+    div.scrollIntoView({ block: 'nearest' });
+  }
+
+  function playReply(b64) {
+    if (!b64) return Promise.resolve();
+    if (audioEl) { try { audioEl.pause(); } catch (e) {} }
+    audioEl = new Audio('data:audio/mpeg;base64,' + b64);
+    setStatus('Speaking…');
+    return audioEl.play().catch(function () {
+      // Autoplay blocked: show the text; the user can tap the reply to hear it.
+      setStatus('Tap the reply to hear it.');
+    });
+  }
+
+  var busy = false;
+  function handleAnswer(data) {
+    addTurn('You', data.heard);
+    addTurn('Lumin', data.reply);
+    return playReply(data.audio_b64).then(function () {
+      setStatus('Hold the button and talk');
+    });
+  }
+
+  function handleFailure(err) {
+    setStatus(err && err.message ? err.message : 'Something went wrong.');
+  }
+
+  function postTurn(body, contentType) {
+    if (busy) return Promise.resolve();
+    busy = true;
+    talkBtn.disabled = true;
+    setStatus('Thinking…');
+    return fetch('/api/talk', { method: 'POST', headers: headersFor(contentType), body: body })
+      .then(function (res) { return res.json().then(function (data) {
+        if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
+        return data;
+      }); })
+      .then(handleAnswer)
+      .catch(handleFailure)
+      .then(function () { busy = false; talkBtn.disabled = false; });
+  }
+
+  // Hold-to-talk recording.
+  var mediaRecorder = null;
+  var chunks = [];
+  var stream = null;
+
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  }
+
+  talkBtn.addEventListener('pointerdown', function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('This browser cannot use the microphone here — open the page over HTTPS.');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      stream = s;
+      chunks = [];
+      mediaRecorder = new MediaRecorder(s);
+      mediaRecorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+      mediaRecorder.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        var blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        if (!blob.size) { setStatus('Nothing recorded — hold the button while you talk.'); return; }
+        postTurn(blob, blob.type || 'audio/webm');
+      };
+      mediaRecorder.start();
+      talkBtn.classList.add('listening');
+      setStatus('Listening…');
+    }).catch(function () {
+      setStatus('Microphone blocked — allow mic access for this page and try again.');
+    });
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
+    talkBtn.addEventListener(name, function () {
+      talkBtn.classList.remove('listening');
+      stopRecording();
+    });
+  });
+
+  // Typed fallback.
+  textForm.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var text = textInput.value.trim();
+    if (!text || busy) return;
+    textInput.value = '';
+    postTurn(JSON.stringify({ text: text }), 'application/json');
+  });
+
+  // Server check on load.
+  fetch('/health').then(function (res) { return res.json(); }).then(function (data) {
+    serverInfoEl.textContent = data.personality + ' · ' + data.model;
+  }).catch(function () {
+    serverInfoEl.textContent = 'Server unreachable — is Lumin running on the Pi?';
+  });
+})();
+</script>
+</body>
+</html>

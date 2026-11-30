@@ -85,6 +85,35 @@ Say things like **"call me Steph"** or **"remember that I like short answers"** 
 
 With `WAKE_WORD_ENABLED=true`, Lumin stays silent until it hears one of the `WAKE_WORDS` phrases in what you say (for example, "hey lumin, what's the weather"). The wake word is stripped before the request is processed, and Lumin stays engaged until you say goodbye or go quiet for a while. It is transcript-based — no separate wake-word engine — and it is off by default.
 
+## Phone (server mode)
+
+Lumin on your phone — no app store, no new account. The phone is the mic and speaker; the brain stays on the machine running the server (a Pi that is always on is ideal).
+
+Run it:
+
+```
+python lumin_server.py
+```
+
+Then open the phone page at the server's address, port `8100` by default, and add it to the home screen — it behaves like an app. Hold the button, talk, let go, and Lumin answers in your ear. You can also type. The page is `lumin_phone.html`, served by the same process; the loop is the desktop loop (Groq Whisper hears, the configured model and personality answer, Edge TTS speaks).
+
+**The one thing to know: the microphone needs HTTPS.** A phone browser will not hand over the mic over plain `http://` to a LAN address. The clean fix is Tailscale: the Pi is already on your tailnet, so issue its cert and serve over it:
+
+```
+tailscale cert <machine>.<tailnet>.ts.net
+```
+
+then set in `.env` (or pass `--tls-cert` / `--tls-key`):
+
+```
+LUMIN_SERVER_TLS_CERT=/var/lib/tailscale/certs/<machine>.<tailnet>.ts.net.crt
+LUMIN_SERVER_TLS_KEY=/var/lib/tailscale/certs/<machine>.<tailnet>.ts.net.key
+```
+
+and open `https://<machine>.<tailnet>.ts.net:8100/` on the phone (with Tailscale running on the phone). That works anywhere, not just at home.
+
+**What it is and is not:** one endpoint, `POST /api/talk`, takes audio (or `{"text": "..."}`) and returns `{"heard", "reply", "audio_b64"}`. It is plain chat on purpose — no tools, so nothing on the server can act (no web search, no Home Assistant). The conversation is shared across turns, like talking to one Lumin. Optional lock: set `LUMIN_SERVER_TOKEN` in `.env` and put the same token in the page's Settings field (saved on the phone); without a token the server trusts the local network / tailnet. There is no wake word on the phone — browsers cannot listen in the background — it is hold-to-talk.
+
 ## Home Assistant
 
 Lumin can talk to Home Assistant over its REST API: turn lights on, off, or toggle them, check any device's state, and list the lights. Say things like "turn on the living room lamp" or "are the kitchen lights on?" — Lumin matches the friendly name you use to the right entity.
@@ -105,6 +134,8 @@ Set these in `.env`:
 
 ```
 lumin.py              Voice assistant core
+lumin_server.py       Server mode — Lumin on your phone (hold-to-talk page + /api/talk)
+lumin_phone.html      Phone page (served by lumin_server.py)
 lumin_launcher.py     Desktop GUI (Tkinter)
 lumin_config.py       Environment config
 lumin_personality.py  Personality presets and fillers

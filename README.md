@@ -10,7 +10,7 @@ Lumin uses **Groq** for speech-to-text and chat, **Edge TTS** for voice output, 
 
 - **Voice loop** — listen, transcribe, think, speak (streaming responses)
 - **Web search** — `web_search` and `fetch_webpage` tools for current events, weather, news, and facts
-- **Personality presets** — witty co-pilot (default), casual friend, or calm butler
+- **Personality presets** — witty co-pilot (default), casual friend, calm butler, or Stephen (answers the way Stephen Vowell would)
 - **Session memory** — remembers your name, preferences, and recent topics across runs
 - **Home Assistant** — control lights and check device states by voice (optional, see below)
 - **Wake word** — optional "hey lumin" transcript-based wake word, off by default
@@ -66,7 +66,7 @@ All settings live in `.env`. See `.env.example` for the full list.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `LUMIN_PERSONALITY` | `witty_co_pilot` | `casual_friend`, `calm_butler`, or `witty_co_pilot` |
+| `LUMIN_PERSONALITY` | `witty_co_pilot` | `casual_friend`, `calm_butler`, `witty_co_pilot`, or `stephen` |
 | `LUMIN_USER_NAME` | `Stephen` | Name Lumin uses in conversation |
 | `MEMORY_ENABLED` | `true` | Persist profile to `data/user_profile.json` |
 | `LLM_MODEL` | `llama-3.3-70b-versatile` | Groq chat model |

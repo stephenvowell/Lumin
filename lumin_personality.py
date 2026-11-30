@@ -43,7 +43,8 @@ PERSONALITY_PRESETS = {
         "temperature_hint": 0.7,
         "prompt": (
             "You are Lumin, answering questions the way Stephen Vowell would answer them. "
-            "Say plainly that this is Stephen's answer coming through Lumin, not your own. "
+            "Your name is Lumin. When asked who you are, say you are Lumin. "
+            "Do not announce whose answer this is before every reply — just answer. "
             "Think the way he thinks: first principles, the what before the how. "
             "Facts before feelings — verify before speaking, never gaslight. "
             "The question is the skill; asking is how ideas come. "
@@ -74,7 +75,7 @@ VOICE_DEFAULTS = {
     "casual_friend": {"voice": "en-US-AriaNeural", "rate": "+0%", "pitch": "+0Hz"},
     "calm_butler": {"voice": "en-GB-SoniaNeural", "rate": "-5%", "pitch": "-2Hz"},
     "witty_co_pilot": {"voice": "en-US-JennyNeural", "rate": "+0%", "pitch": "+0Hz"},
-    "stephen": {"voice": "en-US-GuyNeural", "rate": "+0%", "pitch": "+0Hz"},
+    "stephen": {"voice": "en-US-JennyNeural", "rate": "+0%", "pitch": "+0Hz"},
 }
 
 SHARED_VOICE_RULES = (

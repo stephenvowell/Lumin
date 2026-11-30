@@ -117,6 +117,8 @@ def chat_text(history):
 def synthesize(text):
     """Speak text with Edge TTS, return MP3 bytes (or None)."""
     text = clean_text_for_speech(text)
+    # Say the name as "Luman" (like "human"): Edge TTS reads "Lumin" wrong.
+    text = re.sub(r"\bLumin\b", "Luman", text)
     if not text:
         return None
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
@@ -166,6 +168,45 @@ def b64(data):
     return base64.b64encode(data).decode("ascii") if data else None
 
 
+def _looks_like_tool_call(text):
+    """True when the model's reply is a tool-call JSON instead of an answer."""
+    if not text:
+        return False
+    stripped = text.strip()
+    for fence in ("```json", "```"):
+        if stripped.startswith(fence):
+            stripped = stripped[len(fence):].strip()
+            if stripped.endswith("```"):
+                stripped = stripped[:-3].strip()
+            break
+    if not stripped.startswith("{"):
+        return False
+    try:
+        data = json.loads(stripped)
+    except Exception:
+        return False
+    return isinstance(data, dict) and "tool" in data
+
+
+def strip_tool_instructions(prompt):
+    """The phone server has no tools: drop the shared tool instructions.
+
+    Otherwise the model emits tool calls for live facts and Groq rejects
+    the turn ("Tool choice is none, but model called a tool").
+    """
+    drop = (
+        "Use web_search for current events, news, weather, live facts, or anything that "
+        "requires up-to-date internet information. Use fetch_webpage when you need more "
+        "detail from a specific search result URL. If a search returns nothing, say so plainly."
+    )
+    prompt = prompt.replace(drop, "")
+    return (
+        prompt
+        + " You have no tools and cannot search the internet. Never emit tool calls or JSON. "
+        "Answer directly from what you know, and if you do not know a live fact, say so plainly."
+    )
+
+
 class LuminServer:
     """One shared conversation, one turn at a time."""
 
@@ -177,6 +218,7 @@ class LuminServer:
             else None
         )
         system_prompt, self.user_name = build_chat_context(self.memory)
+        system_prompt = strip_tool_instructions(system_prompt)
         self.history = [{"role": "system", "content": system_prompt}]
         self.log_path = lumin.create_session_log_path()
 
@@ -186,6 +228,16 @@ class LuminServer:
             self.history.append({"role": "user", "content": text})
             self.history = trim_history(self.history)
             reply = chat_text(self.history)
+            if _looks_like_tool_call(reply):
+                # v1 has no tools: ask once for a plain spoken answer instead.
+                self.history.append(
+                    {
+                        "role": "user",
+                        "content": "Answer that directly in plain speech, without calling any tools.",
+                    }
+                )
+                self.history = trim_history(self.history)
+                reply = chat_text(self.history)
             self.history.append({"role": "assistant", "content": reply})
             if self.memory:
                 self.memory.observe_exchange(text, reply)

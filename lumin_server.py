@@ -30,10 +30,10 @@ Without a token the server trusts the local network / tailnet.
 import argparse
 import asyncio
 import base64
-import cgi
 import io
 import json
 import os
+import re
 import ssl
 import sys
 import tempfile
@@ -257,21 +257,35 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "not found"})
 
     def _transcribe_multipart(self, body, content_type):
-        environ = {
-            "REQUEST_METHOD": "POST",
-            "CONTENT_TYPE": content_type,
-            "CONTENT_LENGTH": str(len(body)),
-        }
-        form = cgi.FieldStorage(
-            fp=io.BytesIO(body), environ=environ, keep_blank_values=True
-        )
-        field = form["audio"] if "audio" in form else None
-        if field is None or not getattr(field, "file", None):
+        """Pull the `audio` file part out of a multipart upload.
+
+        Hand-rolled: the `cgi` module (the old way to do this) was
+        removed in Python 3.13. The boundary is a long random string,
+        so splitting the body on it is safe for audio data in practice.
+        """
+        match = re.search(r"boundary=([^;]+)", content_type)
+        if not match:
             return None
-        data = field.file.read()
-        filename = field.filename or "speech.webm"
-        mime = field.type or "audio/webm"
-        return transcribe_upload(data, filename, mime)
+        boundary = match.group(1).strip().strip('"').encode("utf-8")
+        for part in body.split(b"--" + boundary):
+            if b"Content-Disposition:" not in part:
+                continue
+            head, sep, data = part.partition(b"\r\n\r\n")
+            if not sep:
+                continue
+            name = re.search(rb'name="([^"]+)"', head)
+            if not name or name.group(1) != b"audio":
+                continue
+            filename = re.search(rb'filename="([^"]+)"', head)
+            mime = re.search(rb"Content-Type:\s*([^\r\n]+)", head)
+            if data.endswith(b"\r\n"):
+                data = data[:-2]
+            return transcribe_upload(
+                data,
+                filename.group(1).decode("utf-8") if filename else "speech.webm",
+                mime.group(1).decode("utf-8").strip() if mime else "audio/webm",
+            )
+        return None
 
     def do_POST(self):
         if urlparse(self.path).path != "/api/talk":

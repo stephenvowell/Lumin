@@ -69,7 +69,7 @@ All settings live in `.env`. See `.env.example` for the full list.
 | `LUMIN_PERSONALITY` | `witty_co_pilot` | `casual_friend`, `calm_butler`, `witty_co_pilot`, or `stephen` |
 | `LUMIN_USER_NAME` | `Stephen` | Name Lumin uses in conversation |
 | `MEMORY_ENABLED` | `true` | Persist profile to `data/user_profile.json` |
-| `LLM_MODEL` | `llama-3.3-70b-versatile` | Groq chat model |
+| `LLM_MODEL` | `openai/gpt-oss-120b` | Groq chat model |
 | `STT_MODEL` | `whisper-large-v3-turbo` | Groq transcription model |
 | `TTS_VOICE` | *(personality default)* | Edge TTS voice name |
 | `TIMEZONE` | `America/Phoenix` | Used for greetings and context |

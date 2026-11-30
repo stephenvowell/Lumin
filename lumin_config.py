@@ -17,7 +17,7 @@ def _float(name, default):
 class LuminConfig:
     GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 
-    LLM_MODEL = os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")
+    LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
     STT_MODEL = os.environ.get("STT_MODEL", "whisper-large-v3-turbo")
     TTS_VOICE = os.environ.get("TTS_VOICE", "")
     TTS_RATE = os.environ.get("TTS_RATE", "")
